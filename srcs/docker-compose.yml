@@ -1,0 +1,121 @@
+version: "3.9"
+
+# =============================================================
+# Docker Compose for 42 Inception Project
+# =============================================================
+
+services:
+
+  # -------------------------------------------------------------
+  # MariaDB Service
+  # -------------------------------------------------------------
+  mariadb:
+    build: ./requirements/mariadb            # Build MariaDB image from Dockerfile
+    image: mariadb                           # Container image name
+    container_name: mariadb
+    restart: unless-stopped                  # Restart automatically unless stopped manually
+    expose: 
+      - "3306"                               # Expose DB port to other containers (internal only)
+    env_file: .env                           # Environment variables for DB
+    secrets:
+      - DB_PASSWORD
+      - DB_ROOT_PASSWORD
+    networks: ["inception"]                  # Connect to custom network
+    volumes:
+      - "mariadb:/var/lib/mysql"            # Persist database files
+    healthcheck:                             # Check if MariaDB is ready
+      test: ["CMD-SHELL", "mysqladmin ping -u root -p\"$(cat /run/secrets/DB_ROOT_PASSWORD)\" --silent"]
+      interval: 3s
+      timeout: 30s
+      retries: 5
+      start_period: 3s
+
+  # -------------------------------------------------------------
+  # WordPress Service
+  # -------------------------------------------------------------
+  wordpress:
+    build: ./requirements/wordpress
+    image: wordpress
+    container_name: wordpress
+    restart: unless-stopped
+    expose: 
+      - "9000"                               # PHP-FPM port for Nginx
+    env_file: .env
+    secrets:
+      - DB_PASSWORD
+      - CREDENTIALS                          # WP admin credentials
+    networks: ["inception"]
+    volumes:
+      - "wordpress:/var/www/html/wordpress"  # Persist WP files
+    depends_on:                               # Ensure MariaDB is healthy before starting
+      mariadb:
+        condition: service_healthy
+    healthcheck:                              # Check if PHP-FPM is ready
+      test: ["CMD", "php-fpm83", "-t"]
+      interval: 3s
+      timeout: 30s
+      retries: 3
+
+  # -------------------------------------------------------------
+  # Nginx Service
+  # -------------------------------------------------------------
+  nginx:
+    build: ./requirements/nginx
+    image: nginx
+    container_name: nginx
+    restart: unless-stopped
+    ports: ["443:443"]                        # Expose HTTPS to host
+    env_file: .env
+    environment:
+      - DOMAIN_NAME=${DOMAIN_NAME}           # Pass domain name for SSL
+    networks: ["inception"]
+    volumes:
+      - "wordpress:/var/www/html/wordpress" # Serve WP files
+    depends_on:
+      wordpress:
+        condition: service_healthy           # Wait until WordPress is ready
+    healthcheck:                              # Test Nginx configuration
+      test: ["CMD", "nginx", "-t"]
+      interval: 3s
+      timeout: 30s
+      retries: 3
+
+
+# -------------------------------------------------------------
+# Network definition
+# -------------------------------------------------------------
+networks:
+  inception:
+    name: inception
+    driver: bridge                            # Bridge network for containers to communicate
+
+
+# -------------------------------------------------------------
+# Secrets stored outside container
+# -------------------------------------------------------------
+secrets:
+  DB_PASSWORD:
+    file: ../secrets/db_password.txt
+  DB_ROOT_PASSWORD:
+    file: ../secrets/db_root_password.txt
+  CREDENTIALS:
+    file: ../secrets/credentials.txt
+
+# -------------------------------------------------------------
+# Volumes for persistent storage
+# -------------------------------------------------------------
+volumes:
+  mariadb:
+    name: mariadb
+    driver: local
+    driver_opts:
+      o: bind
+      type: none
+      device: /home/${USER}/data/mariadb
+  wordpress:
+    name: wordpress
+    driver: local
+    driver_opts:
+      o: bind
+      type: none
+      device: /home/${USER}/data/wordpress

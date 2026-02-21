@@ -1,0 +1,47 @@
+# ==============================================================
+# MariaDB Configuration File
+# Docker / 42 Inception Setup
+# ==============================================================
+
+# This file defines how the MariaDB server behaves when it starts.
+# When the container runs, the MariaDB process reads this file
+# and applies the settings written here.
+
+# In this project:
+# - MariaDB runs inside its own container.
+# - WordPress runs inside a separate container.
+# - Both containers communicate through the Docker network.
+#
+# For that communication to work, MariaDB must accept
+# connections coming from outside its own container.
+
+
+# ==============================================================
+# MariaDB Server Configuration
+# ==============================================================
+
+[mysqld]
+
+# The [mysqld] section applies to the MariaDB server process.
+# This is the actual database engine running in the container.
+
+
+# --------------------------------------------------------------
+# Network Configuration
+# --------------------------------------------------------------
+
+# bind-address determines which IP addresses MariaDB listens on.
+# In simple terms: it defines who can connect to the database.
+#
+# If set to 127.0.0.1:
+#   - MariaDB only accepts connections from inside the same container.
+#   - Other containers (like WordPress) cannot connect.
+#
+# If set to 0.0.0.0:
+#   - MariaDB listens on all network interfaces.
+#   - Any container inside the Docker network can connect.
+#
+# Since WordPress is running in a different container,
+# MariaDB must listen on all interfaces.
+
+bind-address = 0.0.0.0
